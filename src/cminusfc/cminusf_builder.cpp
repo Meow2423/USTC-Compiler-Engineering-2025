@@ -156,6 +156,7 @@ Value* CminusfBuilder::visit(ASTCompoundStmt &node) {
     // You may need to add some code here
     // to deal with complex statements. 
     
+    scope.enter();
     for (auto &decl : node.local_declarations) {
         decl->accept(*this);
     }
@@ -165,6 +166,8 @@ Value* CminusfBuilder::visit(ASTCompoundStmt &node) {
         if (builder->get_insert_block()->is_terminated())
             break;
     }
+
+    scope.exit();
     return nullptr;
 }
 
