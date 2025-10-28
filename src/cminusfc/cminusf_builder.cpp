@@ -148,7 +148,19 @@ Value* CminusfBuilder::visit(ASTFunDeclaration &node) {
 }
 
 Value* CminusfBuilder::visit(ASTParam &node) {
-    return nullptr;
+
+    Type *ret_type;
+    FLOAT_T = module->get_float_type();
+    INT32_T = module->get_int32_type();
+    if(node.type == TYPE_INT) {
+        ret_type = INT32_T;
+    } else {
+        ret_type = FLOAT_T;
+    }
+
+    Value *val;
+    val = builder->create_alloca(ret_type);
+    return val;
 }
 
 Value* CminusfBuilder::visit(ASTCompoundStmt &node) {
