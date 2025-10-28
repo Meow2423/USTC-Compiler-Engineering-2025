@@ -73,6 +73,10 @@ Value* CminusfBuilder::visit(ASTVarDeclaration &node) {
         init = ConstantFP::get(0,module.get());
     }
 
+    if(node.num != nullptr) {
+        int size = node.num->i_val;
+        ret_type = module->get_array_type(ret_type, size);
+    }
     Value *val;
     if(scope.in_global()) {
         val = GlobalVariable::create(node.id, module.get(), ret_type, false, init);
@@ -152,10 +156,14 @@ Value* CminusfBuilder::visit(ASTParam &node) {
     Type *ret_type;
     FLOAT_T = module->get_float_type();
     INT32_T = module->get_int32_type();
+    FLOATPTR_T = module->get_float_ptr_type();
+    INT32PTR_T = module->get_int32_ptr_type();
     if(node.type == TYPE_INT) {
         ret_type = INT32_T;
+        if(node.isarray)ret_type = INT32PTR_T;
     } else {
         ret_type = FLOAT_T;
+        if(node.isarray)ret_type = FLOATPTR_T;
     }
 
     Value *val;
