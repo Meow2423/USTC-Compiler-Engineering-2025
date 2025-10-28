@@ -1,5 +1,6 @@
 #include "cminusf_builder.hpp"
 #include "BasicBlock.hpp"
+#include "Constant.hpp"
 #include <algorithm>
 
 #define CONST_FP(num) ConstantFP::get((float)num, module.get())
@@ -76,6 +77,7 @@ Value* CminusfBuilder::visit(ASTVarDeclaration &node) {
     if(node.num != nullptr) {
         int size = node.num->i_val;
         ret_type = module->get_array_type(ret_type, size);
+        init = ConstantZero::get(ret_type, module.get());
     }
     Value *val;
     if(scope.in_global()) {
