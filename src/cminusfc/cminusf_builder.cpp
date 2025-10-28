@@ -140,7 +140,8 @@ Value* CminusfBuilder::visit(ASTFunDeclaration &node) {
         scope.push(args[i]->get_name(), param_i);
     }
     node.compound_stmt->accept(*this);
-    if (builder->get_insert_block()->get_terminator() == nullptr) 
+    // if (builder->get_insert_block()->get_terminator() == nullptr) 
+    if (! builder->get_insert_block()->is_terminated())
     {
         if (context.func->get_return_type()->is_void_type())
             builder->create_void_ret();
@@ -257,7 +258,10 @@ Value* CminusfBuilder::visit(ASTIterationStmt &node) {
     builder->create_cond_br(cond_val, true_block, false_block);
     builder->set_insert_point(true_block);
     node.statement->accept(*this);
-    builder->create_br(condition_block);
+    if(!builder->get_insert_block()->is_terminated()) {
+        builder->create_br(condition_block);
+    }
+    // builder->create_br(condition_block);
     builder->set_insert_point(false_block);
     return nullptr;
 }
