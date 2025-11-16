@@ -40,6 +40,9 @@ bool DeadCode::clear_basic_blocks(Function *func) {
 
 void DeadCode::mark(Function *func) {
     // TODO
+    // 标记有用变量
+    // 标记为true？
+
     
 }
 
@@ -73,6 +76,13 @@ bool DeadCode::is_critical(Instruction *ins) {
     // 2. 如果是无用的分支指令，则无用
     // 3. 如果是无用的返回指令，则无用
     // 4. 如果是无用的存储指令，则无用
+    if (ins->is_call()){
+        auto call_inst = static_cast<CallInst *>(ins);
+        auto func = call_inst->func_;
+        if (func_info->is_pure_function(func)) {
+            return false;
+        }
+    }
     
 }
 
