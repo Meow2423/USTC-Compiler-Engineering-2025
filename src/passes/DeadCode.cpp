@@ -84,18 +84,21 @@ void DeadCode::mark(Function *func) {
 void DeadCode::mark(Instruction *ins) {
     // TODO
     // 如果是二元操作指令
-    if (ins->isBinary()) {
-        auto def_y = ins->get_operand(0)->as<Instruction>();
-        auto def_z = ins->get_operand(1)->as<Instruction>();
+    // if (ins->isBinary()) {
+        // auto def_y = dynamic_cast<Instruction *>(ins->get_operand(0));
+        // auto def_z = dynamic_cast<Instruction *>(ins->get_operand(1));
+    for(auto op : ins->get_operands()){
+        auto def_y = dynamic_cast<Instruction *>(op);
         if (def_y && !marked[def_y]) {
             marked[def_y] = true;
             work_list.push_back(def_y);
         }
-        if (def_z && !marked[def_z]) {
-            marked[def_z] = true;
-            work_list.push_back(def_z);
-        }
     }
+        // if (def_z && !marked[def_z]) {
+        //     marked[def_z] = true;
+        //     work_list.push_back(def_z);
+        // }
+    // }
 
 }
 
@@ -113,7 +116,6 @@ bool DeadCode::sweep(Function *func) {
  
 
     // 2. 执行删除
-  
     
     return not wait_del.empty(); // changed
 }
@@ -127,7 +129,7 @@ bool DeadCode::is_critical(Instruction *ins) {
     // 4. 如果是无用的存储指令，则无用
     if (ins->is_call()){
         auto call_inst = static_cast<CallInst *>(ins);
-        auto func = call_inst->func_;
+        auto func = static_cast<Function *>(call_inst->get_operand(0));
         if (func_info->is_pure_function(func)) {
             return false;
         }

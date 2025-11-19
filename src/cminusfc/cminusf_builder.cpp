@@ -1,4 +1,7 @@
 #include "cminusf_builder.hpp"
+#include "BasicBlock.hpp"
+#include "Constant.hpp"
+#include <algorithm>
 
 #define CONST_FP(num) ConstantFP::get((float)num, module.get())
 #define CONST_INT(num) ConstantInt::get(num, module.get())
@@ -59,6 +62,34 @@ Value* CminusfBuilder::visit(ASTNum &node) {
 
 Value* CminusfBuilder::visit(ASTVarDeclaration &node) {
     // TODO: This function is empty now.
+    Type *ret_type;
+    FLOAT_T = module->get_float_type();
+    INT32_T = module->get_int32_type();
+    Constant *init;
+    if(node.type == TYPE_INT) {
+        ret_type = INT32_T;
+        init = ConstantInt::get(0,module.get());
+    } else {
+        ret_type = FLOAT_T;
+        init = ConstantFP::get(0,module.get());
+    }
+
+    if(node.num != nullptr) {
+        int size = node.num->i_val;
+        ret_type = module->get_array_type(ret_type, size);
+        init = ConstantZero::get(ret_type, module.get());
+    }
+    Value *val;
+    if(scope.in_global()) {
+        val = GlobalVariable::create(node.id, module.get(), ret_type, false, init);
+        
+        scope.push(node.id, val);
+    } else {
+        val = builder->create_alloca(ret_type);
+        scope.push(node.id, val);
+    }
+    // val = builder->create_alloca(ret_type);
+    // scope.push(node.id, val);
     // Add some code here.
     return nullptr;
 }
@@ -109,7 +140,8 @@ Value* CminusfBuilder::visit(ASTFunDeclaration &node) {
         scope.push(args[i]->get_name(), param_i);
     }
     node.compound_stmt->accept(*this);
-    if (builder->get_insert_block()->get_terminator() == nullptr) 
+    // if (builder->get_insert_block()->get_terminator() == nullptr) 
+    if (! builder->get_insert_block()->is_terminated())
     {
         if (context.func->get_return_type()->is_void_type())
             builder->create_void_ret();
@@ -123,7 +155,23 @@ Value* CminusfBuilder::visit(ASTFunDeclaration &node) {
 }
 
 Value* CminusfBuilder::visit(ASTParam &node) {
-    return nullptr;
+
+    Type *ret_type;
+    FLOAT_T = module->get_float_type();
+    INT32_T = module->get_int32_type();
+    FLOATPTR_T = module->get_float_ptr_type();
+    INT32PTR_T = module->get_int32_ptr_type();
+    if(node.type == TYPE_INT) {
+        ret_type = INT32_T;
+        if(node.isarray)ret_type = INT32PTR_T;
+    } else {
+        ret_type = FLOAT_T;
+        if(node.isarray)ret_type = FLOATPTR_T;
+    }
+
+    Value *val;
+    val = builder->create_alloca(ret_type);
+    return val;
 }
 
 Value* CminusfBuilder::visit(ASTCompoundStmt &node) {
@@ -131,15 +179,18 @@ Value* CminusfBuilder::visit(ASTCompoundStmt &node) {
     // You may need to add some code here
     // to deal with complex statements. 
     
+    scope.enter();
     for (auto &decl : node.local_declarations) {
         decl->accept(*this);
     }
 
     for (auto &stmt : node.statement_list) {
         stmt->accept(*this);
-        if (builder->get_insert_block()->get_terminator() == nullptr)
+        if (builder->get_insert_block()->is_terminated())
             break;
     }
+
+    scope.exit();
     return nullptr;
 }
 
@@ -192,6 +243,26 @@ Value* CminusfBuilder::visit(ASTSelectionStmt &node) {
 Value* CminusfBuilder::visit(ASTIterationStmt &node) {
     // TODO: This function is empty now.
     // Add some code here.
+    BasicBlock* condition_block = BasicBlock::create(module.get(), "", context.func);
+    builder->create_br(condition_block);
+    builder->set_insert_point(condition_block);
+    // error: expected instruction opcode?
+    auto* cond_val = node.expression->accept(*this);
+    BasicBlock* true_block = BasicBlock::create(module.get(), "", context.func);
+    BasicBlock* false_block = BasicBlock::create(module.get(), "", context.func);
+    if (cond_val->get_type()->is_integer_type()) {
+        cond_val = builder->create_icmp_ne(cond_val, CONST_INT(0));
+    } else {
+        cond_val = builder->create_fcmp_ne(cond_val, CONST_FP(0.));
+    }
+    builder->create_cond_br(cond_val, true_block, false_block);
+    builder->set_insert_point(true_block);
+    node.statement->accept(*this);
+    if(!builder->get_insert_block()->is_terminated()) {
+        builder->create_br(condition_block);
+    }
+    // builder->create_br(condition_block);
+    builder->set_insert_point(false_block);
     return nullptr;
 }
 
@@ -304,7 +375,66 @@ Value* CminusfBuilder::visit(ASTAssignExpression &node) {
 Value* CminusfBuilder::visit(ASTSimpleExpression &node) {
     // TODO: This function is empty now.
     // Add some code here.
-    return nullptr;
+    if(node.additive_expression_r == nullptr){
+        return node.additive_expression_l->accept(*this);
+    }
+    auto *l_val = node.additive_expression_l->accept(*this);
+    auto *r_val = node.additive_expression_r->accept(*this);
+    Value *ret_val = nullptr;
+    bool is_int = promote(&*builder, &l_val, &r_val);
+    switch(node.op){
+        case OP_LE:
+            if(is_int){
+                ret_val = builder->create_icmp_le(l_val, r_val);                
+            }
+            else{
+                ret_val = builder->create_fcmp_le(l_val, r_val);
+            }
+            break;
+        case OP_LT:
+            if(is_int){
+                ret_val = builder->create_icmp_lt(l_val, r_val);                
+            }
+            else{
+                ret_val = builder->create_fcmp_lt(l_val, r_val);
+            }
+            break;
+        case OP_GT:
+            if(is_int){
+                ret_val = builder->create_icmp_gt(l_val, r_val);
+            }
+            else{
+                ret_val = builder->create_fcmp_gt(l_val, r_val);
+            }
+            break;
+        case OP_GE:
+            if(is_int){
+                ret_val = builder->create_icmp_ge(l_val, r_val);
+            }
+            else {
+                ret_val = builder->create_fcmp_ge(l_val, r_val);
+            }
+            break;
+        case OP_EQ:
+            if(is_int){
+                ret_val = builder->create_icmp_eq(l_val, r_val);
+            }
+            else {
+                ret_val = builder->create_fcmp_eq(l_val, r_val);
+            }
+            break;
+        case OP_NEQ:
+            if(is_int){
+                ret_val = builder->create_icmp_ne(l_val, r_val);
+            }
+            else {
+                ret_val = builder->create_fcmp_ne(l_val, r_val);
+            }
+            break;
+    }
+
+    ret_val = builder->create_zext(ret_val, module->get_int32_type());
+    return ret_val;
 }
 
 Value* CminusfBuilder::visit(ASTAdditiveExpression &node) {
