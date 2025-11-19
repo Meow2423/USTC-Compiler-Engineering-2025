@@ -38,16 +38,65 @@ bool DeadCode::clear_basic_blocks(Function *func) {
     return changed;
 }
 
+/*
+Mark 
+for each op i 
+clear i’s mark 
+if i is critical then 
+mark i 
+add i to WorkList 
+while (Worklist ≠ Ø) 
+remove i from WorkList 
+ (i has form “x←y op z” )  
+if def(y) is not marked then 
+mark def(y) 
+add def(y) to WorkList  
+if def(z) is not marked then 
+mark def(z) 
+add def(z) to WorkList 
+for each b ∈ RDF(block(i)) 
+mark the block-ending 
+branch in b 
+add it to WorkList 
+*/
 void DeadCode::mark(Function *func) {
     // TODO
     // 标记有用变量
     // 标记为true？
+    for (auto &bb_r : func->get_basic_blocks()) {
+        for (auto &ins_r : bb_r.get_instructions()) {
+            auto ins = &ins_r;
+            if (is_critical(ins)) {
+                marked[ins] = true;
+                work_list.push_back(ins);
+            }
+        }
+    }
+    while (!work_list.empty()) {
+        auto ins = work_list.front();
+        work_list.pop_front();
+        mark(ins);
+    }
 
     
 }
 
 void DeadCode::mark(Instruction *ins) {
     // TODO
+    // 如果是二元操作指令
+    if (ins->isBinary()) {
+        auto def_y = ins->get_operand(0)->as<Instruction>();
+        auto def_z = ins->get_operand(1)->as<Instruction>();
+        if (def_y && !marked[def_y]) {
+            marked[def_y] = true;
+            work_list.push_back(def_y);
+        }
+        if (def_z && !marked[def_z]) {
+            marked[def_z] = true;
+            work_list.push_back(def_z);
+        }
+    }
+
 }
 
 bool DeadCode::sweep(Function *func) {
@@ -82,8 +131,15 @@ bool DeadCode::is_critical(Instruction *ins) {
         if (func_info->is_pure_function(func)) {
             return false;
         }
+        else{
+            return true;
+        }
     }
-    
+
+    if (ins->is_br()||ins->is_ret()||ins->is_store()){
+        return true;
+    }
+    return false;
 }
 
 void DeadCode::sweep_globally() {
