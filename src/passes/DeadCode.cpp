@@ -54,7 +54,7 @@ add def(y) to WorkList
 if def(z) is not marked then 
 mark def(z) 
 add def(z) to WorkList 
-for each b ∈ RDF(block(i)) 
+for each b ∈ RDF(block(i)) ?
 mark the block-ending 
 branch in b 
 add it to WorkList 
@@ -113,10 +113,23 @@ bool DeadCode::sweep(Function *func) {
     std::unordered_set<Instruction *> wait_del{};
 
     // 1. 收集所有未被标记的指令
- 
+    for (auto &bb_r : func->get_basic_blocks()) {
+        for (auto &ins_r : bb_r.get_instructions()) {
+            auto ins = &ins_r;
+            if(!marked[ins]){
+                wait_del.insert(ins);
+            }
+        }
+    }
 
     // 2. 执行删除
-    
+    for(auto ins : wait_del){
+        ins->remove_all_operands();
+        // func->get_instructions().erase(ins)
+        ins->get_parent()->get_instructions().erase(ins);
+        ins_count++;
+    }
+
     return not wait_del.empty(); // changed
 }
 
